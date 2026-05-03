@@ -4,6 +4,11 @@ from datetime import date
 
 from library.models import Book, Loan, User
 from library.structures import FixedArray, Queue, Stack
+from library.trees import (
+    ArbolBinarioBusquedaLibros,
+    ArbolBinarioBusquedaUsuarios,
+    ArbolCategorias,
+)
 
 
 class LibrarySystem:
@@ -14,6 +19,9 @@ class LibrarySystem:
         self.history = Stack()
         self.categories = FixedArray(6)
         self.waitlists: dict[str, Queue] = {}
+        self.arbol_libros = ArbolBinarioBusquedaLibros()
+        self.arbol_usuarios = ArbolBinarioBusquedaUsuarios()
+        self.arbol_categorias = ArbolCategorias()
         self._load_default_categories()
         self._load_sample_data()
 
@@ -28,6 +36,7 @@ class LibrarySystem:
         ]
         for index, category in enumerate(base_categories):
             self.categories.set_item(index, category)
+        self.arbol_categorias.crear_categorias_base(base_categories)
 
     def _load_sample_data(self) -> None:
         self.register_book("9780001", "Estructuras de Datos", "Luis Perez", "Tecnologia", 3)
@@ -57,7 +66,12 @@ class LibrarySystem:
             total_copies=total_copies,
             available_copies=total_copies,
         )
+        # La lista conserva compatibilidad visual con tablas y recorridos de la interfaz.
         self.books.append(book)
+        # El arbol binario mejora la busqueda exacta por ISBN frente a la busqueda lineal O(n).
+        # En un arbol balanceado, la busqueda puede aproximarse a O(log n).
+        self.arbol_libros.insertar(book)
+        self.arbol_categorias.insertar_libro_en_categoria(category, book)
         self.waitlists[isbn] = Queue()
         self.history.push(f"Libro registrado: {title} ({isbn})")
         return "Libro registrado correctamente."
@@ -66,7 +80,10 @@ class LibrarySystem:
         if self.find_user_by_id(user_id):
             return "Ya existe un usuario con ese identificador."
         user = User(user_id=user_id, name=name, email=email)
+        # La lista se mantiene para compatibilidad con la vista y filtros generales.
         self.users.append(user)
+        # El arbol binario optimiza la busqueda directa por identificador de usuario.
+        self.arbol_usuarios.insertar(user)
         self.history.push(f"Usuario registrado: {name} ({user_id})")
         return "Usuario registrado correctamente."
 
@@ -155,10 +172,48 @@ class LibrarySystem:
         return self.history.to_list()
 
     def find_book_by_isbn(self, isbn: str) -> Book | None:
-        return next((book for book in self.books if book.isbn == isbn), None)
+        return self.arbol_libros.buscar_por_isbn(isbn)
 
     def find_user_by_id(self, user_id: str) -> User | None:
+        return self.arbol_usuarios.buscar_por_id(user_id)
+
+    def obtain_book_from_linear_search(self, isbn: str) -> Book | None:
+        return next((book for book in self.books if book.isbn == isbn), None)
+
+    def obtain_user_from_linear_search(self, user_id: str) -> User | None:
         return next((user for user in self.users if user.user_id == user_id), None)
+
+    def obtener_recorrido_libros_inorden(self) -> list[Book]:
+        # El recorrido inorden permite mostrar el catalogo ordenado por ISBN.
+        return self.arbol_libros.recorrido_inorden()
+
+    def obtener_recorrido_usuarios_inorden(self) -> list[User]:
+        return self.arbol_usuarios.recorrido_inorden()
+
+    def obtener_estadisticas_arboles(self) -> dict[str, dict[str, int | bool]]:
+        return {
+            "libros": {
+                "altura": self.arbol_libros.altura(),
+                "cantidad_nodos": self.arbol_libros.cantidad_nodos(),
+                "esta_vacio": self.arbol_libros.esta_vacio(),
+            },
+            "usuarios": {
+                "altura": self.arbol_usuarios.altura(),
+                "cantidad_nodos": self.arbol_usuarios.cantidad_nodos(),
+                "esta_vacio": self.arbol_usuarios.esta_vacio(),
+            },
+            "categorias": {
+                "cantidad_categorias": self.arbol_categorias.contar_categorias(),
+            },
+        }
+
+    def obtener_categorias_arbol(self) -> dict[str, object]:
+        return {
+            "categorias": self.arbol_categorias.obtener_categorias_disponibles(),
+            "estructura": self.arbol_categorias.mostrar_estructura_jerarquica(),
+            "conteo_libros": self.arbol_categorias.contar_libros_por_categoria(),
+            "libros_por_categoria": self.arbol_categorias.obtener_resumen_categorias(),
+        }
 
     def _user_has_active_loan(self, isbn: str, user_id: str) -> bool:
         return any(

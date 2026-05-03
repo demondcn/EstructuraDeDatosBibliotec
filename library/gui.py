@@ -305,16 +305,19 @@ class LibraryApp(tk.Tk):
         self.catalog_tab = tk.Frame(self.notebook, bg=self.colors["surface_alt"])
         self.user_tab = tk.Frame(self.notebook, bg=self.colors["surface_alt"])
         self.history_tab = tk.Frame(self.notebook, bg=self.colors["surface_alt"])
+        self.tree_tab = tk.Frame(self.notebook, bg=self.colors["surface_alt"])
 
         self.notebook.add(self.loan_tab, text="Prestamos")
         self.notebook.add(self.catalog_tab, text="Catalogo")
         self.notebook.add(self.user_tab, text="Usuarios")
         self.notebook.add(self.history_tab, text="Historial")
+        self.notebook.add(self.tree_tab, text="Arboles")
 
         self._build_loans_tab()
         self._build_catalog_tab()
         self._build_users_tab()
         self._build_history_tab()
+        self._build_trees_tab()
 
     def _build_loans_tab(self) -> None:
         top = tk.Frame(self.loan_tab, bg=self.colors["surface_alt"])
@@ -447,12 +450,108 @@ class LibraryApp(tk.Tk):
         )
         self.history_list.pack(fill="both", expand=True, pady=(8, 0))
 
+    def _build_trees_tab(self) -> None:
+        top_message = tk.Frame(self.tree_tab, bg=self.colors["surface_alt"])
+        top_message.pack(fill="x", pady=(8, 10))
+
+        mensajes = (
+            "Busqueda optimizada mediante arbol binario de busqueda",
+            "Recorrido inorden del catalogo",
+            "Organizacion jerarquica por categorias",
+            "Comparacion conceptual: busqueda lineal O(n) frente a arbol balanceado O(log n)",
+        )
+        for texto in mensajes:
+            tk.Label(
+                top_message,
+                text=texto,
+                bg=self.colors["surface_alt"],
+                fg=self.colors["muted"],
+                font=("Segoe UI", 10, "italic"),
+            ).pack(anchor="w")
+
+        content = tk.Frame(self.tree_tab, bg=self.colors["surface_alt"])
+        content.pack(fill="both", expand=True, pady=(6, 0))
+        content.grid_columnconfigure(0, weight=1)
+        content.grid_columnconfigure(1, weight=1)
+        content.grid_rowconfigure(0, weight=1)
+        content.grid_rowconfigure(1, weight=1)
+
+        self.books_tree_panel = self._build_tree_panel(content, "Arbol de libros", 0, 0)
+        self.users_tree_panel = self._build_tree_panel(content, "Arbol de usuarios", 0, 1)
+        self.categories_tree_panel = self._build_tree_panel(content, "Arbol de categorias", 1, 0, columnspan=2)
+
+    def _build_tree_panel(
+        self,
+        parent: tk.Misc,
+        title: str,
+        row: int,
+        column: int,
+        columnspan: int = 1,
+    ) -> dict[str, tk.Widget]:
+        frame = tk.Frame(
+            parent,
+            bg=self.colors["surface"],
+            highlightbackground=self.colors["border"],
+            highlightthickness=1,
+            padx=14,
+            pady=14,
+        )
+        frame.grid(row=row, column=column, columnspan=columnspan, sticky="nsew", padx=6, pady=6)
+
+        header = tk.Frame(frame, bg=self.colors["surface"])
+        header.pack(fill="x")
+
+        tk.Label(
+            header,
+            text=title,
+            bg=self.colors["surface"],
+            fg=self.colors["text"],
+            font=("Segoe UI", 14, "bold"),
+        ).pack(side="left")
+
+        action = tk.Button(
+            header,
+            text="Actualizar",
+            command=self.refresh_tree_views,
+            bg=self.colors["primary"],
+            fg="white",
+            relief="flat",
+            padx=12,
+            pady=6,
+        )
+        action.pack(side="right")
+
+        stats = tk.Label(
+            frame,
+            text="",
+            bg=self.colors["surface"],
+            fg=self.colors["muted"],
+            font=("Segoe UI", 10),
+            justify="left",
+        )
+        stats.pack(anchor="w", pady=(8, 8))
+
+        body = tk.Text(
+            frame,
+            height=10 if title != "Arbol de categorias" else 12,
+            bg=self.colors["panel_alt"],
+            fg=self.colors["text"],
+            relief="flat",
+            wrap="word",
+            font=("Consolas", 10),
+        )
+        body.pack(fill="both", expand=True)
+        body.config(state="disabled")
+
+        return {"frame": frame, "stats": stats, "body": body, "button": action}
+
     def refresh_all_views(self) -> None:
         self.refresh_catalog()
         self.refresh_users()
         self.refresh_loans()
         self.refresh_history()
         self.refresh_sidebar()
+        self.refresh_tree_views()
 
     def refresh_catalog(self, books: list | None = None) -> None:
         self.catalog_tree.delete(*self.catalog_tree.get_children())
@@ -512,6 +611,67 @@ class LibraryApp(tk.Tk):
         self.history_list.delete(0, tk.END)
         for item in self.system.get_recent_history():
             self.history_list.insert(tk.END, item)
+
+    def refresh_tree_views(self) -> None:
+        stats = self.system.obtener_estadisticas_arboles()
+        categorias = self.system.obtener_categorias_arbol()
+
+        libros_inorden = self.system.obtener_recorrido_libros_inorden()
+        usuarios_inorden = self.system.obtener_recorrido_usuarios_inorden()
+
+        libros_texto = "\n".join(
+            f"{book.isbn} | {book.title} | {book.author} | {book.category}"
+            for book in libros_inorden
+        ) or "No hay libros registrados en el arbol."
+        usuarios_texto = "\n".join(
+            f"{user.user_id} | {user.name} | {user.email}"
+            for user in usuarios_inorden
+        ) or "No hay usuarios registrados en el arbol."
+
+        categorias_texto = [categorias["estructura"], "", "Libros agrupados por categoria:"]
+        libros_por_categoria = categorias["libros_por_categoria"]
+        for nombre_categoria in categorias["categorias"]:
+            libros = libros_por_categoria[nombre_categoria]
+            categorias_texto.append(f"- {nombre_categoria}: {len(libros)} libro(s)")
+            for libro in libros:
+                categorias_texto.append(f"    {libro.isbn} | {libro.title}")
+        categorias_contenido = "\n".join(categorias_texto)
+
+        self._set_panel_text(
+            self.books_tree_panel,
+            (
+                "Recorrido inorden del catalogo\n"
+                f"Altura: {stats['libros']['altura']} | "
+                f"Cantidad de nodos: {stats['libros']['cantidad_nodos']}"
+            ),
+            libros_texto,
+        )
+        self._set_panel_text(
+            self.users_tree_panel,
+            (
+                "Recorrido inorden de usuarios\n"
+                f"Altura: {stats['usuarios']['altura']} | "
+                f"Cantidad de nodos: {stats['usuarios']['cantidad_nodos']}"
+            ),
+            usuarios_texto,
+        )
+        self._set_panel_text(
+            self.categories_tree_panel,
+            (
+                "Organizacion jerarquica por categorias\n"
+                f"Categorias: {stats['categorias']['cantidad_categorias']}"
+            ),
+            categorias_contenido,
+        )
+
+    def _set_panel_text(self, panel: dict[str, tk.Widget], stats_text: str, body_text: str) -> None:
+        stats_label = panel["stats"]
+        body = panel["body"]
+        stats_label.config(text=stats_text)
+        body.config(state="normal")
+        body.delete("1.0", tk.END)
+        body.insert("1.0", body_text)
+        body.config(state="disabled")
 
     def refresh_sidebar(self) -> None:
         if not self.selected_user_id:

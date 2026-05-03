@@ -13,11 +13,13 @@ class LibrarySystemTestCase(unittest.TestCase):
         )
         self.assertEqual(message, "Libro registrado correctamente.")
         self.assertIsNotNone(self.system.find_book_by_isbn("9780004"))
+        self.assertEqual(self.system.find_book_by_isbn("9780004").title, "Algoritmos Aplicados")
 
     def test_register_user(self) -> None:
         message = self.system.register_user("U003", "Laura Ruiz", "laura@correo.com")
         self.assertEqual(message, "Usuario registrado correctamente.")
         self.assertIsNotNone(self.system.find_user_by_id("U003"))
+        self.assertEqual(self.system.find_user_by_id("U003").name, "Laura Ruiz")
 
     def test_search_books(self) -> None:
         results = self.system.search_books("python")
@@ -52,6 +54,16 @@ class LibrarySystemTestCase(unittest.TestCase):
         active_loans = self.system.list_active_loans()
         self.assertEqual(len(active_loans), 1)
         self.assertEqual(active_loans[0].user_id, "U004")
+
+    def test_tree_statistics_and_categories(self) -> None:
+        stats = self.system.obtener_estadisticas_arboles()
+        self.assertEqual(stats["libros"]["cantidad_nodos"], 3)
+        self.assertEqual(stats["usuarios"]["cantidad_nodos"], 2)
+
+        categorias = self.system.obtener_categorias_arbol()
+        self.assertIn("Tecnologia", categorias["categorias"])
+        self.assertIn("Biblioteca", categorias["estructura"])
+        self.assertGreaterEqual(categorias["conteo_libros"]["Tecnologia"], 2)
 
 
 if __name__ == "__main__":
